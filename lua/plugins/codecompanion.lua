@@ -39,9 +39,29 @@ return {
             env = { GITHUB_PERSONAL_ACCESS_TOKEN = token },
           }
         end,
+        -- Official Microsoft Azure DevOps MCP server: https://github.com/microsoft/azure-devops-mcp
+        -- Requires Node.js 20+. Set AZURE_DEVOPS_ORG to your org name (the "contoso" in dev.azure.com/contoso).
+        azure_devops = function()
+          local org = os.getenv("AZURE_DEVOPS_ORG")
+          if not org or org == "" then
+            vim.notify("AZURE_DEVOPS_ORG is not set; Azure DevOps MCP server not started", vim.log.levels.WARN)
+            return nil
+          end
+          -- On Windows, npx is a .cmd shim, so it has to be launched through cmd.exe
+          local cmd = vim.fn.has("win32") == 1 and { "cmd", "/c", "npx" } or { "npx" }
+          vim.list_extend(cmd, { "-y", "@azure-devops/mcp", org })
+          -- Only load selected domains (see azdo-mcp-tools.md).
+          -- Disabled: work, repositories, test-plans, search, advanced-security
+          vim.list_extend(cmd, { "-d", "core", "work-items", "pipelines", "wiki" })
+          -- Use the Azure CLI login if it's available; otherwise fall back to the interactive browser login
+          if vim.fn.executable("az") == 1 then
+            vim.list_extend(cmd, { "--authentication", "azcli" })
+          end
+          return { cmd = cmd }
+        end,
       },
       opts = {
-        default_servers = { "github" },
+        default_servers = { "github", "azure_devops" },
       },
     },
   },
