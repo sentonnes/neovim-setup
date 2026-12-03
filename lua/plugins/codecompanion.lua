@@ -62,6 +62,8 @@ return {
       },
       opts = {
         default_servers = { "github", "azure_devops" },
+        -- Default is 30s; npx + Azure auth on Windows can take longer on a cold start
+        timeout = 90e3,
       },
     },
   },
