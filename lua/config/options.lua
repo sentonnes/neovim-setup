@@ -19,6 +19,9 @@ vim.o.shellpipe = '2>&1 | %%{ "$_" } | Tee-Object %s; exit $LastExitCode'
 vim.o.shellquote = ""
 vim.o.shellxquote = ""
 
+-- Turn off the mouse completely (`:h disable-mouse`)
+vim.o.mouse = ""
+
 -- Set the scroll to be centre of the screen when moving up and down
 vim.o.scrolloff = 999
 vim.o.sidescrolloff = 999
