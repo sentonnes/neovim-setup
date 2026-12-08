@@ -8,7 +8,16 @@ vim.o.secure = true -- still requires manual trust confirmation per file, safer 
 
 -- Use the PowerShell 7 commandline
 vim.o.shell = "pwsh"
-vim.o.shellcmdflag = "-NoLogo -ExecutionPolicy RemoteSigned -Command"
+-- -NoProfile: don't load $PROFILE for shell commands run by nvim/plugins. The profile
+-- writes errors (e.g. Set-PSReadLineOption in non-interactive mode) into command
+-- output, which corrupted the git branch name used in persistence.nvim session filenames.
+vim.o.shellcmdflag = "-NoLogo -NoProfile -ExecutionPolicy RemoteSigned -Command"
+-- Recommended by `:h shell-powershell`. Without these, commands get wrapped in
+-- quotes and pwsh just echoes them back as a string instead of running them.
+vim.o.shellredir = '2>&1 | %%{ "$_" } | Out-File %s; exit $LastExitCode'
+vim.o.shellpipe = '2>&1 | %%{ "$_" } | Tee-Object %s; exit $LastExitCode'
+vim.o.shellquote = ""
+vim.o.shellxquote = ""
 
 -- Set the scroll to be centre of the screen when moving up and down
 vim.o.scrolloff = 999

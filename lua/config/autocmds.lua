@@ -7,18 +7,58 @@
 -- Or remove existing autocmds by their group name (which is prefixed with `lazyvim_` for the defaults)
 -- e.g. vim.api.nvim_del_augroup_by_name("lazyvim_wrap_spell")
 
--- Auto-restore the persistence.nvim session when Neovim starts with no file arguments
--- (e.g. `nvim` or `nvim .`), so you don't have to manually press <leader>qs each time.
-vim.api.nvim_create_autocmd("VimEnter", {
-  group = vim.api.nvim_create_augroup("restore_session", { clear = true }),
-  callback = function()
-    -- argc() == 0 means no file/dir args were passed directly to a buffer
-    if vim.fn.argc() == 0 then
-      require("persistence").load()
+-- On startup with no file arguments (`nvim` or `nvim .`): restore the
+-- persistence.nvim session if there is one, otherwise open the repo's README.
+local function startup_open()
+    -- Handle `nvim` (no args) and `nvim <dir>` (single directory arg)
+    local argc = vim.fn.argc()
+    local dir_arg = argc == 1 and vim.fn.isdirectory(vim.fn.argv(0)) == 1
+    if argc ~= 0 and not dir_arg then
+      return
     end
-  end,
-  nested = true, -- allow this autocmd to trigger other autocmds (e.g. BufEnter, FileType)
-})
+
+    if dir_arg then
+      local dir = vim.fn.fnamemodify(vim.fn.argv(0), ":p")
+      local dir_buf = vim.api.nvim_get_current_buf()
+      vim.cmd.cd(vim.fn.fnameescape(dir))
+      vim.cmd("silent! argdelete *")
+      -- Drop the directory buffer (netrw/explorer) so it doesn't linger
+      vim.schedule(function()
+        if vim.api.nvim_buf_is_valid(dir_buf) and vim.api.nvim_buf_get_name(dir_buf):gsub("[/\\]$", "") == dir:gsub("[/\\]$", "") then
+          pcall(vim.api.nvim_buf_delete, dir_buf, { force = true })
+        end
+      end)
+    end
+
+    -- 1. Try to restore the session for this directory
+    pcall(function()
+      require("persistence").load()
+    end)
+
+    -- 2. If no real file got opened, open the README (case-insensitive)
+    local cur = vim.api.nvim_buf_get_name(0)
+    if cur ~= "" and vim.fn.isdirectory(cur) == 0 and vim.bo.buftype == "" then
+      return
+    end
+    for _, name in ipairs(vim.fn.readdir(vim.fn.getcwd())) do
+      if name:lower():match("^readme%.") or name:lower() == "readme" then
+        vim.cmd.edit(vim.fn.fnameescape(name))
+        return
+      end
+    end
+end
+
+-- LazyVim loads this file on VeryLazy when started without args, which is
+-- *after* VimEnter, so run immediately if VimEnter has already happened.
+if vim.v.vim_did_enter == 1 then
+  startup_open()
+else
+  vim.api.nvim_create_autocmd("VimEnter", {
+    group = vim.api.nvim_create_augroup("startup_open", { clear = true }),
+    callback = startup_open,
+    nested = true, -- allow this autocmd to trigger other autocmds (e.g. BufEnter, FileType)
+  })
+end
 
 -- Terraform's `terraform validate` (run via nvim-lint's `terraform_validate`)
 -- checks the *whole module*, but nvim-lint only applies the resulting

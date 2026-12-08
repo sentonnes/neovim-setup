@@ -3,6 +3,8 @@ return {
   "folke/snacks.nvim",
   opts = {
     dashboard = {
+      -- Shown only as a fallback: on startup we restore the session, else open
+      -- the README (see config/autocmds.lua); the dashboard stays if neither exists.
       preset = {
         header = [[
 ███████╗██████╗       ██╗    
