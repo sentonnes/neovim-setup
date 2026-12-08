@@ -33,7 +33,12 @@ return {
           end
           return {
             cmd = {
-              "docker", "run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN",
+              "docker",
+              "run",
+              "-i",
+              "--rm",
+              "-e",
+              "GITHUB_PERSONAL_ACCESS_TOKEN",
               "ghcr.io/github/github-mcp-server",
             },
             env = { GITHUB_PERSONAL_ACCESS_TOKEN = token },
@@ -59,9 +64,37 @@ return {
           end
           return { cmd = cmd }
         end,
+        -- Official Microsoft Azure MCP server: https://github.com/microsoft/mcp/tree/main/servers/Azure.Mcp.Server
+        -- Installed globally and pinned (no auto-updates):
+        --   npm install -g @azure/mcp@3.0.2
+        -- Check for updates: `npm outdated -g @azure/mcp`; upgrade: `npm install -g @azure/mcp@<version>`
+        -- Authenticates via the Azure CLI login (`az login`) and uses its default subscription.
+        -- Includes Resource Graph queries and Terraform tooling (azurerm/AzAPI docs, Azure Verified Modules,
+        -- export to Terraform, policy validation of .tf files / plans).
+        azure = function()
+          if vim.fn.executable("azmcp") ~= 1 then
+            vim.notify("azmcp not found; run `npm install -g @azure/mcp@3.0.2`", vim.log.levels.WARN)
+            return nil
+          end
+          -- On Windows, azmcp is a .cmd shim, so it has to be launched through cmd.exe
+          local cmd = vim.fn.has("win32") == 1 and { "cmd", "/c", "azmcp" } or { "azmcp" }
+          vim.list_extend(cmd, { "server", "start" })
+          -- Read-only: infra changes go through Terraform, not the agent.
+          -- Remove this line if you want the agent to be able to modify resources.
+          table.insert(cmd, "--read-only")
+          -- Optional: limit to specific namespaces, e.g. AZURE_MCP_NAMESPACES="terraform,group,monitor"
+          -- (run `npx -y @azure/mcp@latest tools list` to see the available names)
+          local namespaces = os.getenv("AZURE_MCP_NAMESPACES")
+          if namespaces and namespaces ~= "" then
+            for ns in namespaces:gmatch("[^,%s]+") do
+              vim.list_extend(cmd, { "--namespace", ns })
+            end
+          end
+          return { cmd = cmd }
+        end,
       },
       opts = {
-        default_servers = { "github", "azure_devops" },
+        default_servers = { "github", "azure_devops", "azure" },
         -- Default is 30s; npx + Azure auth on Windows can take longer on a cold start
         timeout = 90e3,
       },
