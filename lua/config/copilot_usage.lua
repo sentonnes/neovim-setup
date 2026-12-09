@@ -193,8 +193,11 @@ function M.setup()
     vim.notify(M.details(), vim.log.levels.INFO, { title = "Copilot" })
   end, { desc = "Show Copilot credit usage" })
 
+  local group = vim.api.nvim_create_augroup("copilot_usage", { clear = true })
+
   -- Track the selected model for the latest Copilot request.
   vim.api.nvim_create_autocmd("User", {
+    group = group,
     pattern = "CodeCompanionRequestStarted",
     callback = function(event)
       local adapter = event.data and event.data.adapter
@@ -209,6 +212,7 @@ function M.setup()
 
   -- Refresh shortly after a CodeCompanion request finishes
   vim.api.nvim_create_autocmd("User", {
+    group = group,
     pattern = "CodeCompanionRequestFinished",
     callback = function()
       claim_pending = true

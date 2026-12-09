@@ -10,42 +10,45 @@
 -- On startup with no file arguments (`nvim` or `nvim .`): restore the
 -- persistence.nvim session if there is one, otherwise open the repo's README.
 local function startup_open()
-    -- Handle `nvim` (no args) and `nvim <dir>` (single directory arg)
-    local argc = vim.fn.argc()
-    local dir_arg = argc == 1 and vim.fn.isdirectory(vim.fn.argv(0)) == 1
-    if argc ~= 0 and not dir_arg then
-      return
-    end
+  -- Handle `nvim` (no args) and `nvim <dir>` (single directory arg)
+  local argc = vim.fn.argc()
+  local dir_arg = argc == 1 and vim.fn.isdirectory(vim.fn.argv(0)) == 1
+  if argc ~= 0 and not dir_arg then
+    return
+  end
 
-    if dir_arg then
-      local dir = vim.fn.fnamemodify(vim.fn.argv(0), ":p")
-      local dir_buf = vim.api.nvim_get_current_buf()
-      vim.cmd.cd(vim.fn.fnameescape(dir))
-      vim.cmd("silent! argdelete *")
-      -- Drop the directory buffer (netrw/explorer) so it doesn't linger
-      vim.schedule(function()
-        if vim.api.nvim_buf_is_valid(dir_buf) and vim.api.nvim_buf_get_name(dir_buf):gsub("[/\\]$", "") == dir:gsub("[/\\]$", "") then
-          pcall(vim.api.nvim_buf_delete, dir_buf, { force = true })
-        end
-      end)
-    end
-
-    -- 1. Try to restore the session for this directory
-    pcall(function()
-      require("persistence").load()
-    end)
-
-    -- 2. If no real file got opened, open the README (case-insensitive)
-    local cur = vim.api.nvim_buf_get_name(0)
-    if cur ~= "" and vim.fn.isdirectory(cur) == 0 and vim.bo.buftype == "" then
-      return
-    end
-    for _, name in ipairs(vim.fn.readdir(vim.fn.getcwd())) do
-      if name:lower():match("^readme%.") or name:lower() == "readme" then
-        vim.cmd.edit(vim.fn.fnameescape(name))
-        return
+  if dir_arg then
+    local dir = vim.fn.fnamemodify(vim.fn.argv(0), ":p")
+    local dir_buf = vim.api.nvim_get_current_buf()
+    vim.cmd.cd(vim.fn.fnameescape(dir))
+    vim.cmd("silent! argdelete *")
+    -- Drop the directory buffer (netrw/explorer) so it doesn't linger
+    vim.schedule(function()
+      if
+        vim.api.nvim_buf_is_valid(dir_buf)
+        and vim.api.nvim_buf_get_name(dir_buf):gsub("[/\\]$", "") == dir:gsub("[/\\]$", "")
+      then
+        pcall(vim.api.nvim_buf_delete, dir_buf, { force = true })
       end
+    end)
+  end
+
+  -- 1. Try to restore the session for this directory
+  pcall(function()
+    require("persistence").load()
+  end)
+
+  -- 2. If no real file got opened, open the README (case-insensitive)
+  local cur = vim.api.nvim_buf_get_name(0)
+  if cur ~= "" and vim.fn.isdirectory(cur) == 0 and vim.bo.buftype == "" then
+    return
+  end
+  for _, name in ipairs(vim.fn.readdir(vim.fn.getcwd())) do
+    if name:lower():match("^readme%.") or name:lower() == "readme" then
+      vim.cmd.edit(vim.fn.fnameescape(name))
+      return
     end
+  end
 end
 
 -- LazyVim loads this file on VeryLazy when started without args, which is
@@ -58,7 +61,8 @@ local function startup()
   startup_open()
   vim.schedule(function()
     for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-      if vim.api.nvim_buf_is_valid(buf)
+      if
+        vim.api.nvim_buf_is_valid(buf)
         and vim.bo[buf].filetype == "snacks_dashboard"
         and vim.fn.bufwinid(buf) == -1
       then
@@ -78,15 +82,6 @@ else
   })
 end
 
--- Terraform's `terraform validate` (run via nvim-lint's `terraform_validate`)
--- checks the *whole module*, but nvim-lint only applies the resulting
--- diagnostics to the buffer that triggered the lint (the file you just saved).
--- That leaves other already-open .tf/.hcl buffers showing stale (red) errors
--- even after the real problem has been fixed elsewhere in the module.
---
--- To fix this, whenever a terraform/hcl buffer is saved, re-run the linter on
--- every other loaded terraform/hcl buffer as well, so the whole directory's
--- diagnostics get refreshed together.
 -- Highlight the currently active window/split with a slightly different
 -- background so it's easy to tell at a glance which pane has focus.
 -- Works by defining a custom "ActiveWindow" highlight group (derived from
@@ -188,6 +183,15 @@ vim.api.nvim_create_autocmd({ "FocusGained", "CursorMoved", "CursorMovedI", "Ins
   end,
 })
 
+-- Terraform's `terraform validate` (run via nvim-lint's `terraform_validate`)
+-- checks the *whole module*, but nvim-lint only applies the resulting
+-- diagnostics to the buffer that triggered the lint (the file you just saved).
+-- That leaves other already-open .tf/.hcl buffers showing stale (red) errors
+-- even after the real problem has been fixed elsewhere in the module.
+--
+-- To fix this, whenever a terraform/hcl buffer is saved, re-run the linter on
+-- every other loaded terraform/hcl buffer as well, so the whole directory's
+-- diagnostics get refreshed together.
 vim.api.nvim_create_autocmd("BufWritePost", {
   group = vim.api.nvim_create_augroup("terraform_relint_all", { clear = true }),
   pattern = { "*.tf", "*.tfvars", "*.hcl" },
@@ -213,4 +217,3 @@ vim.api.nvim_create_autocmd("BufWritePost", {
     end
   end,
 })
-

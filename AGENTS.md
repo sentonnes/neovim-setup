@@ -12,7 +12,7 @@ Run these from the repo root before you finish:
 
 Line endings are LF (`.gitattributes`). The exception is `*.ps1`, which is CRLF. Do not write CRLF into Lua or Markdown files.
 
-`.githooks/pre-commit` runs all three checks on staged Lua files. It is enabled with `git config core.hooksPath .githooks`. Do not bypass it with `--no-verify`.
+`.githooks/pre-commit` runs all three checks across every Lua file whenever a commit includes Lua changes. It is enabled with `git config core.hooksPath .githooks`. Do not bypass it with `--no-verify`.
 
 ## How the config loads
 

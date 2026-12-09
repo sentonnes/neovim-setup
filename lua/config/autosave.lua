@@ -12,6 +12,7 @@ local excluded_filetypes = {
 }
 
 vim.api.nvim_create_autocmd({ "FocusLost", "BufLeave", "InsertLeave" }, {
+  group = vim.api.nvim_create_augroup("autosave", { clear = true }),
   pattern = "*",
   callback = function()
     -- skip terminal, quickfix, help, prompt, nofile, etc. buffers entirely
