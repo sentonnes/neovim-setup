@@ -52,9 +52,17 @@ return {
             vim.notify("AZURE_DEVOPS_ORG is not set; Azure DevOps MCP server not started", vim.log.levels.WARN)
             return nil
           end
-          -- On Windows, npx is a .cmd shim, so it has to be launched through cmd.exe
-          local cmd = vim.fn.has("win32") == 1 and { "cmd", "/c", "npx" } or { "npx" }
-          vim.list_extend(cmd, { "-y", "@azure-devops/mcp", org })
+          -- Installed globally (avoids npx's registry check on every launch):
+          --   npm install -g @azure-devops/mcp
+          -- Check for updates: `npm outdated -g @azure-devops/mcp`
+          local bin = "mcp-server-azuredevops"
+          if vim.fn.executable(bin) ~= 1 then
+            vim.notify(bin .. " not found; run `npm install -g @azure-devops/mcp`", vim.log.levels.WARN)
+            return nil
+          end
+          -- On Windows, the global bin is a .cmd shim, so it has to be launched through cmd.exe
+          local cmd = vim.fn.has("win32") == 1 and { "cmd", "/c", bin } or { bin }
+          table.insert(cmd, org)
           -- Only load selected domains (see azdo-mcp-tools.md).
           -- Disabled: work, repositories, test-plans, search, advanced-security
           vim.list_extend(cmd, { "-d", "core", "work-items", "pipelines", "wiki" })
