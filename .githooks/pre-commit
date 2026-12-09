@@ -1,0 +1,29 @@
+#!/bin/sh
+# Pre-commit checks for staged Lua files: syntax (luac), formatting (stylua), startup (scripts/smoke.lua).
+# Enable once per clone:  git config core.hooksPath .githooks
+# Skip in an emergency:   git commit --no-verify
+# Note: checks the working-tree copy of staged files, so stage everything you want checked.
+
+files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.lua')
+[ -z "$files" ] && exit 0
+
+STYLUA=$(command -v stylua || command -v stylua.cmd)
+fail=0
+
+echo "pre-commit: luac -p"
+for f in $files; do
+  luac -p "$f" || fail=1
+done
+
+if [ -n "$STYLUA" ]; then
+  echo "pre-commit: stylua --check"
+  # shellcheck disable=SC2086
+  "$STYLUA" --check $files || { fail=1; echo "Fix with: stylua $(echo $files)"; }
+else
+  echo "pre-commit: stylua not found, skipping format check"
+fi
+
+[ "$fail" -ne 0 ] && exit 1
+
+echo "pre-commit: startup smoke test"
+nvim --headless "+luafile scripts/smoke.lua" || exit 1
