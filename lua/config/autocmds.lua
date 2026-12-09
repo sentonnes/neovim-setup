@@ -50,12 +50,30 @@ end
 
 -- LazyVim loads this file on VeryLazy when started without args, which is
 -- *after* VimEnter, so run immediately if VimEnter has already happened.
-if vim.v.vim_did_enter == 1 then
+-- After the session/README replaces the snacks dashboard, the hidden dashboard
+-- buffer keeps a WinResized autocmd pointing at a window that no longer
+-- exists, causing "Invalid window id" errors when splits open (e.g. CodeCompanion).
+-- Wiping any dashboard buffer that isn't visible removes those autocmds.
+local function startup()
   startup_open()
+  vim.schedule(function()
+    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_valid(buf)
+        and vim.bo[buf].filetype == "snacks_dashboard"
+        and vim.fn.bufwinid(buf) == -1
+      then
+        pcall(vim.api.nvim_buf_delete, buf, { force = true })
+      end
+    end
+  end)
+end
+
+if vim.v.vim_did_enter == 1 then
+  startup()
 else
   vim.api.nvim_create_autocmd("VimEnter", {
     group = vim.api.nvim_create_augroup("startup_open", { clear = true }),
-    callback = startup_open,
+    callback = startup,
     nested = true, -- allow this autocmd to trigger other autocmds (e.g. BufEnter, FileType)
   })
 end
