@@ -1,0 +1,4 @@
+# Use LF everywhere so stylua --check and diffs behave the same on every machine,
+# regardless of core.autocrlf. PowerShell scripts keep CRLF for Windows tooling.
+* text=auto eol=lf
+*.ps1 text eol=crlf

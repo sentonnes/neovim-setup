@@ -7,10 +7,10 @@ Personal LazyVim config for Neovim 0.12 on Windows. Lua only. There is no build 
 Run these from the repo root before you finish:
 
 - Syntax: `luac -p <file>` for each Lua file you changed.
-- Format: `stylua <file>` for each Lua file you changed. Settings are in `stylua.toml` (2 spaces, 120 columns).
+- Format: `stylua <file>` for each Lua file you changed. Settings are in `stylua.toml` (2 spaces, 120 columns). `stylua --check .` must pass.
 - Startup: `nvim --headless "+luafile scripts/smoke.lua"`. It must print `STARTUP OK` and exit with code 0.
 
-Do not run `stylua --check .` on the whole repo. `core.autocrlf=true` puts CRLF line endings in most working-tree files, so the check reports a diff for every file even when the formatting is fine.
+Line endings are LF (`.gitattributes`). The exception is `*.ps1`, which is CRLF. Do not write CRLF into Lua or Markdown files.
 
 ## How the config loads
 
