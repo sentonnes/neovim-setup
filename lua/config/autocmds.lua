@@ -138,6 +138,56 @@ vim.api.nvim_create_autocmd("WinLeave", {
   end,
 })
 
+-- CodeCompanion -> Windows Terminal notifications.
+-- Uses OSC 9;4 (taskbar/tab progress indicator), which persists until cleared,
+-- plus a BEL for the flash. States: 0=clear, 3=indeterminate, 4=warning(yellow).
+local function term_send(s)
+  if vim.api.nvim_ui_send then
+    pcall(vim.api.nvim_ui_send, s) -- Neovim 0.12+: raw bytes to the TUI terminal
+  else
+    io.stdout:write(s)
+    io.stdout:flush()
+  end
+end
+
+local function progress(state, pct)
+  term_send(string.format("\27]9;4;%d;%d\27\\", state, pct or 0))
+end
+
+local cc_group = vim.api.nvim_create_augroup("codecompanion_notify", { clear = true })
+local cc_pending = false
+
+vim.api.nvim_create_autocmd("User", {
+  group = cc_group,
+  pattern = "CodeCompanionRequestStarted",
+  callback = function()
+    cc_pending = false
+    progress(3) -- spinning indicator while working
+  end,
+})
+
+vim.api.nvim_create_autocmd("User", {
+  group = cc_group,
+  pattern = "CodeCompanionRequestFinished",
+  callback = function()
+    cc_pending = true
+    progress(4, 100) -- full yellow ring on tab + taskbar, stays until cleared
+    term_send("\a")
+  end,
+})
+
+-- Clear the indicator once you're back in Neovim
+vim.api.nvim_create_autocmd({ "FocusGained", "CursorMoved", "CursorMovedI", "InsertEnter", "WinEnter", "BufEnter" }, {
+  group = cc_group,
+  callback = function()
+    if cc_pending then
+      cc_pending = false
+      progress(0)
+      vim.cmd("redraw") -- force the queued escape sequence to be flushed to the terminal
+    end
+  end,
+})
+
 vim.api.nvim_create_autocmd("BufWritePost", {
   group = vim.api.nvim_create_augroup("terraform_relint_all", { clear = true }),
   pattern = { "*.tf", "*.tfvars", "*.hcl" },
