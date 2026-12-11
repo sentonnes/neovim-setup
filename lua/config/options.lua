@@ -22,6 +22,20 @@ vim.o.shellxquote = ""
 -- Turn off the mouse completely (`:h disable-mouse`)
 vim.o.mouse = ""
 
+-- With the mouse disabled, Windows Terminal turns right-click into a paste.
+-- If that lands on a non-modifiable buffer (e.g. the snacks dashboard during
+-- startup) the default handler throws "E21: Cannot make changes". Drop the
+-- paste quietly instead.
+do
+  local orig_paste = vim.paste
+  vim.paste = function(lines, phase)
+    if not vim.bo.modifiable and vim.fn.mode():sub(1, 1) ~= "c" then
+      return true -- swallow the paste (returning true keeps streaming quiet)
+    end
+    return orig_paste(lines, phase)
+  end
+end
+
 -- Set the scroll to be centre of the screen when moving up and down
 vim.o.scrolloff = 999
 vim.o.sidescrolloff = 999
