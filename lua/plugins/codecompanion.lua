@@ -26,21 +26,29 @@ return {
     },
     mcp = {
       servers = {
+        -- Official GitHub MCP server (native binary, no Docker): https://github.com/github/github-mcp-server
+        -- Installed via Go (binary lands in %USERPROFILE%\go\bin, which must be on PATH):
+        --   go install github.com/github/github-mcp-server/cmd/github-mcp-server@latest
         github = function()
+          local bin = "github-mcp-server"
+          if vim.fn.executable(bin) ~= 1 then
+            vim.notify(
+              bin .. " not found; run `go install github.com/github/github-mcp-server/cmd/github-mcp-server@latest`",
+              vim.log.levels.WARN
+            )
+            return nil
+          end
           local token = vim.trim(vim.fn.system({ "gh", "auth", "token" }))
           if vim.v.shell_error ~= 0 or token == "" then
             token = os.getenv("GITHUB_TOKEN")
           end
+          if not token or token == "" then
+            vim.notify("No GitHub token (gh auth / GITHUB_TOKEN); GitHub MCP server not started", vim.log.levels.WARN)
+            return nil
+          end
           return {
-            cmd = {
-              "docker",
-              "run",
-              "-i",
-              "--rm",
-              "-e",
-              "GITHUB_PERSONAL_ACCESS_TOKEN",
-              "ghcr.io/github/github-mcp-server",
-            },
+            -- Optional: limit toolsets, e.g. { bin, "stdio", "--toolsets", "repos,issues,pull_requests" }
+            cmd = { bin, "stdio" },
             env = { GITHUB_PERSONAL_ACCESS_TOKEN = token },
           }
         end,
