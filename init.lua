@@ -3,3 +3,4 @@ require("config.lazy")
 
 require("config.autosave")
 require("config.scratch")
+require("config.sysinfo")
