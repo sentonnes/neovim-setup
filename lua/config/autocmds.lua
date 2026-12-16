@@ -53,23 +53,29 @@ end
 
 -- LazyVim loads this file on VeryLazy when started without args, which is
 -- *after* VimEnter, so run immediately if VimEnter has already happened.
--- After the session/README replaces the snacks dashboard, the hidden dashboard
--- buffer keeps a WinResized autocmd pointing at a window that no longer
--- exists, causing "Invalid window id" errors when splits open (e.g. CodeCompanion).
--- Wiping any dashboard buffer that isn't visible removes those autocmds.
+-- After the session/README replaces the snacks dashboard, snacks' "snacks_dashboard"
+-- augroup can outlive the dashboard (e.g. its buffer was wiped while autocmds were
+-- suppressed, so its BufWipeout cleanup never ran). Its WinResized handler then calls
+-- nvim_win_get_width on a dead window, giving "Invalid window id" when splits open
+-- (e.g. CodeCompanion). If no window shows the dashboard, drop the augroup and any
+-- hidden dashboard buffers.
+local function cleanup_dashboard()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "snacks_dashboard" then
+      return -- dashboard is genuinely on screen (no session/README), leave it alone
+    end
+  end
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].filetype == "snacks_dashboard" then
+      pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    end
+  end
+  pcall(vim.api.nvim_del_augroup_by_name, "snacks_dashboard")
+end
+
 local function startup()
   startup_open()
-  vim.schedule(function()
-    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-      if
-        vim.api.nvim_buf_is_valid(buf)
-        and vim.bo[buf].filetype == "snacks_dashboard"
-        and vim.fn.bufwinid(buf) == -1
-      then
-        pcall(vim.api.nvim_buf_delete, buf, { force = true })
-      end
-    end
-  end)
+  vim.schedule(cleanup_dashboard)
 end
 
 if vim.v.vim_did_enter == 1 then
