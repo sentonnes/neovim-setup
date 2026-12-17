@@ -13,6 +13,33 @@ return {
     interactions = {
       chat = {
         adapter = { name = "copilot", model = "claude-opus-5.5" },
+        opts = {
+          -- Extend the default system prompt. `default_system_prompt` excludes the "Additional context"
+          -- block, so it is rebuilt here from the context table.
+          ---@param ctx CodeCompanion.SystemPrompt.Context
+          ---@return string
+          system_prompt = function(ctx)
+            return ctx.default_system_prompt
+              .. string.format(
+                [[
+
+Additional context:
+All non-code text responses must be written in British English.
+The user's current working directory is %s.
+The current date is %s.
+The user's Neovim version is %s. Use current Neovim 0.12 APIs and never deprecated ones (vim.loop, nvim_buf_get_option/nvim_buf_set_option, vim.lsp.get_active_clients, vim.tbl_islist).
+The user is working on a %s machine. Give shell commands for PowerShell 7 (pwsh), not cmd.exe or bash.
+DO NOT use Markdown tables. Use lists instead.
+The user marks their own code comments with the prefix "SRJ:". Treat these as notes or instructions from the user, and don't use that prefix in comments you write.
+Three MCP servers are available: GitHub, Azure DevOps (core, work items, pipelines, wiki) and Azure (read-only). Use them when a task needs data from those services.
+]],
+                ctx.cwd,
+                ctx.date,
+                ctx.nvim_version,
+                ctx.os
+              )
+          end,
+        },
       },
       inline = {
         adapter = { name = "copilot", model = "claude-opus-5.5" },
