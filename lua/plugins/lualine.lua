@@ -1,8 +1,8 @@
--- Adds Copilot credit usage ($) to LazyVim's lualine
+-- lualine overrides. Adds Copilot credit usage ($) from config/copilot_status_bar.lua
 return {
   "nvim-lualine/lualine.nvim",
   opts = function(_, opts)
-    local usage = require("config.copilot_usage")
+    local usage = require("config.copilot_status_bar")
     usage.setup()
     opts.sections = opts.sections or {}
     opts.sections.lualine_x = opts.sections.lualine_x or {}
