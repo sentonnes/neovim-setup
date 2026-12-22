@@ -8,13 +8,14 @@ See the [LazyVim documentation](https://lazyvim.github.io/installation) for gene
 
 - **Colorscheme:** `tokyonight-day`
 - **Custom dashboard header** with green ASCII art branding
-- **AI assistance** via [codecompanion.nvim](https://github.com/olimorris/codecompanion.nvim) using GitHub Copilot (`claude-sonnet-5`) for chat, inline edits, and agentic actions
+- **AI assistance** via [codecompanion.nvim](https://github.com/olimorris/codecompanion.nvim) using GitHub Copilot (`claude-opus-5.5`) for chat, inline edits, and agentic actions
+- **Copilot cost log:** every CodeCompanion Copilot request appends one JSON line (cost, model, tokens, repo, tool names/sizes; never prompts or tool output) to `stdpath("data")/copilot-cost.jsonl`
+- **Copilot credits in the statusline:** account-wide credits used this period plus this session's increase, via `gh api /copilot_internal/user`; `:CopilotUsage` shows details
 - **Git workflow** via [neogit](https://github.com/NeogitOrg/neogit) with `diffview.nvim` integration
 - **Completion** via [blink.cmp](https://github.com/saghen/blink.cmp), disabled in `markdown`, `text`, and `gitcommit` buffers, with a dedicated source for CodeCompanion chat
 - **YAML tooling:** `yamlls` + `yamlfmt` (via conform.nvim), with schema support for Azure Pipelines files
 - **Autosave:** buffers are silently written on `FocusLost`, `BufLeave`, and `InsertLeave`, skipping special/unnamed buffers and excluded filetypes (`gitcommit`, `gitrebase`, `help`, `fzf`, `vimfiler`, `NvimTree`, `toggleterm`)
 - **`:Scratch` command** to open a throwaway scratch buffer with no save prompt
-- **speedtyper.nvim** for typing practice, loaded eagerly
 
 ## ⌨️ Key Custom Keymaps
 
@@ -34,6 +35,7 @@ See [`lua/config/keymaps.lua`](lua/config/keymaps.lua) for the full list of cust
 │   ├── config
 │   │   ├── autocmds.lua   -- custom autocommands
 │   │   ├── autosave.lua   -- silent autosave on focus/buffer change
+│   │   ├── copilot_status_bar.lua -- Copilot credit usage for the statusline (:CopilotUsage)
 │   │   ├── keymaps.lua    -- custom keymaps
 │   │   ├── lazy.lua       -- lazy.nvim bootstrap/setup
 │   │   ├── options.lua    -- custom options
@@ -42,9 +44,10 @@ See [`lua/config/keymaps.lua`](lua/config/keymaps.lua) for the full list of cust
 │       ├── blink.lua          -- blink.cmp completion config
 │       ├── codecompanion.lua  -- AI chat/inline/agent config (Copilot)
 │       ├── colorscheme.lua    -- tokyonight-day colorscheme
+│       ├── copilot_credit_log.lua -- logs Copilot request cost/repo/tools locally
 │       ├── dashboard.lua      -- custom dashboard ASCII header
+│       ├── lualine.lua        -- adds Copilot credit usage to the statusline
 │       ├── neogit.lua         -- Neogit + diffview
-│       ├── speedtyper.lua     -- typing practice plugin
 │       └── yaml.lua           -- yamlls/yamlfmt/mason YAML setup
 └── init.lua
 ```
