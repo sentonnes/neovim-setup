@@ -72,10 +72,15 @@ Three MCP servers are available: GitHub, Azure DevOps (core, work items, pipelin
             )
             return nil
           end
-          local token = vim.trim(vim.fn.system({ "gh", "auth", "token" }))
-          if vim.v.shell_error ~= 0 or token == "" then
-            token = os.getenv("GITHUB_TOKEN")
+          local token
+          -- vim.fn.system throws if gh isn't installed, so check first and fall back to GITHUB_TOKEN
+          if vim.fn.executable("gh") == 1 then
+            token = vim.trim(vim.fn.system({ "gh", "auth", "token" }))
+            if vim.v.shell_error ~= 0 or token == "" then
+              token = nil
+            end
           end
+          token = token or os.getenv("GITHUB_TOKEN")
           if not token or token == "" then
             vim.notify("No GitHub token (gh auth / GITHUB_TOKEN); GitHub MCP server not started", vim.log.levels.WARN)
             return nil

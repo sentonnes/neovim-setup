@@ -14,8 +14,10 @@ See the [LazyVim documentation](https://lazyvim.github.io/installation) for gene
 - **Git workflow** via [neogit](https://github.com/NeogitOrg/neogit) with `diffview.nvim` integration
 - **Completion** via [blink.cmp](https://github.com/saghen/blink.cmp), disabled in `markdown`, `text`, and `gitcommit` buffers, with a dedicated source for CodeCompanion chat
 - **YAML tooling:** `yamlls` + `yamlfmt` (via conform.nvim), with schema support for Azure Pipelines files
-- **Autosave:** buffers are silently written on `FocusLost`, `BufLeave`, and `InsertLeave`, skipping special/unnamed buffers and excluded filetypes (`gitcommit`, `gitrebase`, `help`, `fzf`, `vimfiler`, `NvimTree`, `toggleterm`)
-- **`:Scratch` command** to open a throwaway scratch buffer with no save prompt
+- **Autosave:** buffers are silently written on `FocusLost` and `BufLeave`, skipping special/unnamed buffers and excluded filetypes (`gitcommit`, `gitrebase`, `help`, `fzf`, `vimfiler`, `NvimTree`, `toggleterm`)
+- **System monitor float:** `:SysInfo` or `<leader>uM` toggles a small CPU/memory panel in the bottom-left corner
+- **Inactive windows dimmed:** unfocused windows, including the snacks explorer, get a slightly darker background
+- **Scratch buffers** come from snacks: `<leader>.` toggles one, `<leader>S` picks a saved one
 
 ## ⌨️ Key Custom Keymaps
 
@@ -33,21 +35,28 @@ See [`lua/config/keymaps.lua`](lua/config/keymaps.lua) for the full list of cust
 ```
 ├── lua
 │   ├── config
-│   │   ├── autocmds.lua   -- custom autocommands
+│   │   ├── autocmds.lua   -- custom autocommands (startup session/README, inactive-window dimming, Terraform re-lint)
 │   │   ├── autosave.lua   -- silent autosave on focus/buffer change
 │   │   ├── copilot_status_bar.lua -- Copilot credit usage for the statusline (:CopilotUsage)
 │   │   ├── keymaps.lua    -- custom keymaps
 │   │   ├── lazy.lua       -- lazy.nvim bootstrap/setup
 │   │   ├── options.lua    -- custom options
-│   │   └── scratch.lua    -- :Scratch command
+│   │   └── sysinfo.lua    -- :SysInfo CPU/memory float
 │   └── plugins
 │       ├── blink.lua          -- blink.cmp completion config
-│       ├── codecompanion.lua  -- AI chat/inline/agent config (Copilot)
+│       ├── bufferline.lua     -- bufferline tweaks (full names, no close icons, no mouse)
+│       ├── codecompanion.lua  -- AI chat/inline/agent config (Copilot) and MCP servers
 │       ├── colorscheme.lua    -- tokyonight-day colorscheme
 │       ├── copilot_credit_log.lua -- logs Copilot request cost/repo/tools locally
+│       ├── csvview.lua        -- table view for CSV/TSV files
 │       ├── dashboard.lua      -- custom dashboard ASCII header
+│       ├── json.lua           -- prettier for JSON/JSONC/JSON5
 │       ├── lualine.lua        -- adds Copilot credit usage to the statusline
 │       ├── neogit.lua         -- Neogit + diffview
+│       ├── octo.lua           -- GitHub issues/PRs/discussions (octo.nvim)
+│       ├── powershell.lua     -- PowerShell Editor Services terminal/eval
+│       ├── render-markdown.lua -- keeps Markdown rendered in Normal mode
+│       ├── snacks.lua         -- bigfile limits and zen mode
 │       └── yaml.lua           -- yamlls/yamlfmt/mason YAML setup
 └── init.lua
 ```

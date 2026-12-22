@@ -16,7 +16,7 @@ Line endings are LF (`.gitattributes`). The exception is `*.ps1`, which is CRLF.
 
 ## How the config loads
 
-- `init.lua` bootstraps `config.lazy` and then requires `config.autosave` and `config.scratch` itself.
+- `init.lua` bootstraps `config.lazy` and then requires `config.autosave` and calls `require("config.sysinfo").setup()` itself.
 - LazyVim loads `config/options.lua`, `config/keymaps.lua` and `config/autocmds.lua` automatically. Never `require` them yourself. Keymaps and autocmds load on `VeryLazy`, which comes after `VimEnter`, so check `vim.v.vim_did_enter` before you depend on startup events (see `startup()` in `autocmds.lua`).
 - Every file in `lua/plugins/` returns a lazy.nvim spec. lazy.nvim merges it with LazyVim's spec for the same plugin.
 - `defaults.lazy = false`, so custom plugins load at startup unless the spec sets `cmd`, `keys`, `ft` or `event`.

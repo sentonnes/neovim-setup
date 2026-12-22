@@ -1,4 +1,5 @@
--- autosave on useful events, skip special buffers/filetypes
+-- Autosave when focus leaves Neovim or a buffer, skipping special buffers/filetypes.
+-- Not on InsertLeave: every save runs LazyVim's format-on-save, which is too often for that.
 local M = {}
 
 local excluded_filetypes = {
@@ -11,7 +12,7 @@ local excluded_filetypes = {
   "toggleterm",
 }
 
-vim.api.nvim_create_autocmd({ "FocusLost", "BufLeave", "InsertLeave" }, {
+vim.api.nvim_create_autocmd({ "FocusLost", "BufLeave" }, {
   group = vim.api.nvim_create_augroup("autosave", { clear = true }),
   pattern = "*",
   callback = function()

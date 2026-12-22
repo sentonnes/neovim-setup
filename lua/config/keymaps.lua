@@ -5,5 +5,8 @@
 -- j/k already move by screen line when no count is given (LazyVim default), so counts still match relative numbers.
 -- To paste over a selection without overwriting the register, use the built-in visual `P`.
 
--- Open a scratch buffer (throwaway, no save prompt)
-vim.keymap.set("n", "<leader>sc", "<cmd>Scratch<cr>", { desc = "Open Scratch Buffer" })
+-- Scratch buffers come from snacks: <leader>. toggles one, <leader>S picks a saved one.
+
+vim.keymap.set("n", "<leader>uM", function()
+  require("config.sysinfo").toggle()
+end, { desc = "Toggle System Monitor" })
