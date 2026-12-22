@@ -88,57 +88,90 @@ else
   })
 end
 
--- Highlight the currently active window/split with a slightly different
--- background so it's easy to tell at a glance which pane has focus.
--- Works by defining a custom "ActiveWindow" highlight group (derived from
--- Normal, but a touch lighter/darker) and swapping `winhighlight` on
--- WinEnter/WinLeave.
-local function set_active_window_highlight()
-  local normal = vim.api.nvim_get_hl(0, { name = "Normal" })
-  if not normal.bg then
-    return
-  end
+-- Give unfocused windows a slightly different background, so the focused pane stands out.
+-- Uses Neovim's built-in NormalNC group instead of swapping 'winhighlight' per window,
+-- which would overwrite the highlights that plugins set on their own windows and floats.
 
-  -- Nudge the background brightness up or down depending on how dark/light
-  -- the current colorscheme's background is, so it works with both.
-  local bg = normal.bg
+--- Light backgrounds get darker, dark ones get lighter, so the shift is visible on both.
+local function shifted(bg)
   local r = math.floor(bg / 65536) % 256
   local g = math.floor(bg / 256) % 256
   local b = bg % 256
   local luminance = (r * 299 + g * 587 + b * 114) / 1000
   local delta = luminance < 128 and 12 or -18
-
   local function clamp(v)
     return math.max(0, math.min(255, v))
   end
-
-  r, g, b = clamp(r + delta), clamp(g + delta), clamp(b + delta)
-  local new_bg = r * 65536 + g * 256 + b
-
-  vim.api.nvim_set_hl(0, "ActiveWindow", { bg = new_bg })
+  return clamp(r + delta) * 65536 + clamp(g + delta) * 256 + clamp(b + delta)
 end
 
-local active_window_group = vim.api.nvim_create_augroup("active_window_highlight", { clear = true })
+local function set_inactive_window_highlight()
+  -- nvim_set_hl replaces the whole group, so it keeps Normal's foreground.
+  -- A transparent background (no bg) has nothing to shift.
+  local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+  if normal.bg then
+    vim.api.nvim_set_hl(0, "NormalNC", { fg = normal.fg, bg = shifted(normal.bg) })
+  end
+end
 
-vim.api.nvim_create_autocmd({ "ColorScheme", "VimEnter" }, {
-  group = active_window_group,
-  callback = set_active_window_highlight,
-})
+-- The snacks explorer draws its list and input as floats, which ignore NormalNC, and snacks rebuilds
+-- their 'winhighlight' itself. So dim its highlight groups instead while focus is outside a picker.
+-- Popup pickers use the same groups, but they always have focus while they're open.
+local PICKER_GROUPS = { "SnacksPickerList", "SnacksPickerInput" }
+local picker_saved = nil -- the groups' own definitions while dimmed, so they can be put back
 
-vim.api.nvim_create_autocmd({ "WinEnter", "BufWinEnter" }, {
-  group = active_window_group,
+local function dim_explorer(dim)
+  if dim and not picker_saved then
+    local float = vim.api.nvim_get_hl(0, { name = "NormalFloat", link = false })
+    if not float.bg then
+      return
+    end
+    picker_saved = {}
+    for _, name in ipairs(PICKER_GROUPS) do
+      local def = vim.api.nvim_get_hl(0, { name = name })
+      -- Snacks only defines these when the first picker opens; leave them for snacks until then
+      if next(def) then
+        picker_saved[name] = def
+        vim.api.nvim_set_hl(0, name, { fg = float.fg, bg = shifted(float.bg) })
+      end
+    end
+  elseif not dim and picker_saved then
+    for name, def in pairs(picker_saved) do
+      -- Snacks defines these with default = true, which would stop them replacing the dimmed version
+      def.default = nil
+      vim.api.nvim_set_hl(0, name, def)
+    end
+    picker_saved = nil
+  end
+end
+
+--- Dim the explorer unless focus is in a snacks picker. Scheduled, so snacks has finished
+--- opening its windows and setting their filetypes first.
+local function update_explorer_dim()
+  vim.schedule(function()
+    -- Other floats (notifications, popups) don't change which side has focus
+    if vim.api.nvim_win_get_config(0).relative ~= "" and not vim.bo.filetype:find("^snacks_picker") then
+      return
+    end
+    dim_explorer(not vim.bo.filetype:find("^snacks_"))
+  end)
+end
+
+-- The colorscheme is already applied before this file loads on VeryLazy, so set it now as well
+set_inactive_window_highlight()
+local inactive_group = vim.api.nvim_create_augroup("inactive_window_highlight", { clear = true })
+vim.api.nvim_create_autocmd("ColorScheme", {
+  group = inactive_group,
   callback = function()
-    vim.wo.winhighlight = "Normal:ActiveWindow,NormalNC:Normal"
+    picker_saved = nil -- the new colorscheme has replaced the dimmed groups
+    set_inactive_window_highlight()
+    update_explorer_dim()
   end,
 })
-
-vim.api.nvim_create_autocmd("WinLeave", {
-  group = active_window_group,
-  callback = function()
-    vim.wo.winhighlight = ""
-  end,
+vim.api.nvim_create_autocmd({ "WinEnter", "BufEnter", "FileType" }, {
+  group = inactive_group,
+  callback = update_explorer_dim,
 })
-
 -- CodeCompanion -> Windows Terminal notifications.
 -- Uses OSC 9;4 (taskbar/tab progress indicator), which persists until cleared,
 -- plus a BEL for the flash. States: 0=clear, 3=indeterminate, 4=warning(yellow).
@@ -210,14 +243,10 @@ vim.api.nvim_create_autocmd("BufWritePost", {
       if vim.api.nvim_buf_is_loaded(buf) then
         local ft = vim.bo[buf].filetype
         if ft == "terraform" or ft == "hcl" or ft == "terraform-vars" then
-          -- try_lint accepts an optional bufnr in recent nvim-lint versions;
-          -- fall back to switching buffers if the installed version doesn't.
-          local lint_ok = pcall(lint.try_lint, nil, { buf = buf })
-          if not lint_ok then
-            vim.api.nvim_buf_call(buf, function()
-              pcall(lint.try_lint)
-            end)
-          end
+          -- try_lint always lints the current buffer, so make each buffer current in turn
+          vim.api.nvim_buf_call(buf, function()
+            pcall(lint.try_lint)
+          end)
         end
       end
     end
