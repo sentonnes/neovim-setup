@@ -51,6 +51,12 @@ Three MCP servers are available: GitHub, Azure DevOps (core, work items, pipelin
     completion = {
       blink = { enabled = true },
     },
+    display = {
+      chat = {
+        -- Collapse the shared-context block to one line (in the input split, items fold under the header)
+        fold_context = true,
+      },
+    },
     mcp = {
       servers = {
         -- Official GitHub MCP server (native binary, no Docker): https://github.com/github/github-mcp-server
