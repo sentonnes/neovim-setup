@@ -5,7 +5,7 @@
 
 local M = {}
 
-local INTERVAL_MS = 1 * 1000 -- refresh every minute
+local INTERVAL_MS = 20 * 1000 -- refresh every 20 seconds
 
 local state = {
   used = nil, -- latest credits_used (account-wide)
@@ -16,9 +16,9 @@ local state = {
   busy = false,
 }
 
---- 100 credits = $1
+--- 100 credits = $1. Cents are shown, so a small session delta doesn't round down to $0.
 local function fmt(credits)
-  return tostring(math.floor(credits / 100)) .. "$"
+  return string.format("$%.2f", credits / 100)
 end
 
 local function redraw()
@@ -57,7 +57,7 @@ function M.refresh()
   end)
 end
 
---- Statusline text, e.g. " 🤖 auto 357$ (+1$)"
+--- Statusline text, e.g. " 🤖 auto $357.20 (+$1.05)"
 function M.status()
   if state.error then
     return " 🤖 ⁉️"
