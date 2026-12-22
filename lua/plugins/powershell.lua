@@ -1,4 +1,4 @@
--- lua/plugins/powershell.lua
+-- powershell.nvim: PowerShell Editor Services terminal and eval for .ps1 files
 return {
   {
     "TheLeoP/powershell.nvim",

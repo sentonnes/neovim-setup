@@ -1,3 +1,4 @@
+-- CodeCompanion: Copilot chat, inline and agent, with GitHub, Azure DevOps and Azure (read-only) MCP servers
 return {
   "olimorris/codecompanion.nvim",
   dependencies = {

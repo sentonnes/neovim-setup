@@ -1,3 +1,4 @@
+-- bufferline overrides: full-width names, no close icons, always shown, mouse disabled
 return {
   "akinsho/bufferline.nvim",
   opts = {

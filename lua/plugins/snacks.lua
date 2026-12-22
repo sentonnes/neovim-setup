@@ -1,4 +1,4 @@
--- lua/plugins/snacks.lua
+-- snacks.nvim overrides: higher bigfile limits and a distraction-free zen mode
 return {
   {
     "folke/snacks.nvim",

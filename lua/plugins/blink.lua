@@ -1,4 +1,4 @@
--- lua/plugins/blink.lua
+-- blink.cmp overrides: off in prose filetypes, CodeCompanion source in chat, no Copilot suggestions
 return {
   "saghen/blink.cmp",
   opts = {

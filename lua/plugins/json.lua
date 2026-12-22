@@ -1,4 +1,4 @@
--- lua/plugins/json.lua
+-- Format JSON, JSONC and JSON5 with prettier (installed through Mason)
 return {
   {
     "stevearc/conform.nvim",

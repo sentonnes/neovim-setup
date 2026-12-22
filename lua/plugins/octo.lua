@@ -1,4 +1,4 @@
--- lua/plugins/octo.lua
+-- octo.nvim: GitHub issues, PRs, discussions and notifications under <leader>o
 return {
   "pwntester/octo.nvim",
   cmd = "Octo",

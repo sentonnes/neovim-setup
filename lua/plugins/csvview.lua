@@ -1,3 +1,4 @@
+-- csvview.nvim: table view for CSV/TSV, turned on automatically, with field text objects and Excel-like movement
 return {
   "hat0uma/csvview.nvim",
   ft = { "csv", "tsv" },

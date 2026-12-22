@@ -1,3 +1,4 @@
+-- YAML: yamlls with the Azure Pipelines schema, formatted by yamlfmt (both installed through Mason)
 return {
   {
     "neovim/nvim-lspconfig",
