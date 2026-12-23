@@ -1,10 +1,26 @@
 -- Logs one JSON line per CodeCompanion Copilot request: cost, repo and the tools involved.
 -- Records names and sizes only, never prompts, tool arguments or tool output.
 -- Drop-in: save as lua/plugins/copilot_credit_log.lua, no other edit is needed.
+--
+-- Schema 2 adds: interaction (chat / inline / other / background), chat_bufnr and user_messages
+-- (together they group a question with its tool round-trips), duration_ms and model_requested.
+-- The line format is described in docs/copilot-cost.schema.json. Update it when you change a field.
 
-local SCHEMA_VERSION = 1
+--
+-- Schema 3 adds kind: "request" (the lines above) or "edit" (one line per file-changing tool call,
+-- with the file's filetype and the lines the agent added and deleted; never the path or content).
+
+local SCHEMA_VERSION = 3
 local LOG_FILE = vim.fs.joinpath(vim.fn.stdpath("data"), "copilot-cost.jsonl")
 local BUILTIN = "builtin" -- server name used for CodeCompanion's own (non-MCP) tools
+local GROUP = "copilot_credit_log" -- augroup, (re)created in copilot_logged
+
+-- Tools whose "filepath" argument names a file they change
+local EDIT_TOOLS = { edit_file = true, create_file = true, overwrite_file = true, delete_file = true }
+
+-- The request whose setup just ran. CodeCompanion fires RequestStarted for it in the same call,
+-- before anything else can run, so the event can be matched to it safely.
+local pending = nil
 
 local function server_of(name)
   local tools = require("codecompanion.mcp").get_registered_tools()
@@ -50,19 +66,23 @@ local function offered(tools)
 end
 
 --- Tool results carried in this request, including ones re-sent from earlier turns,
---- plus the size of all message text.
+--- plus the size of all message text and the number of user messages.
+--- Tool round-trips add tool messages but no user ones, so the user count stays the same within one question.
 local function measure(messages)
-  local results, chars = {}, 0
+  local results, chars, users = {}, 0, 0
   for _, message in ipairs(messages or {}) do
     local size = type(message.content) == "string" and #message.content or 0
     chars = chars + size
+    if message.role == "user" then
+      users = users + 1
+    end
     local call_id = vim.tbl_get(message, "tools", "call_id")
     if call_id then
       local name = message.tools.name or "unknown"
       table.insert(results, { name = name, server = server_of(name), call_id = call_id, chars = size })
     end
   end
-  return results, chars
+  return results, chars, users
 end
 
 local function add_requested(record, seen, key, name)
@@ -126,14 +146,40 @@ local function write(record)
   end
 end
 
+--- Fill in record.repo from cwd's git remote, then write the line.
+local function write_with_repo(record, cwd)
+  local function save(url)
+    record.repo = url ~= "" and repo_key(url) or ("local/" .. vim.fs.basename(cwd))
+    write(record)
+  end
+  -- vim.system throws if git can't be found, which would lose the whole line
+  if vim.fn.executable("git") ~= 1 then
+    return save("")
+  end
+  -- Async, so a slow git never stalls the UI
+  vim.system({ "git", "-C", cwd, "remote", "get-url", "origin" }, { text = true }, function(res)
+    vim.schedule(function()
+      save(res.code == 0 and vim.trim(res.stdout) or "")
+    end)
+  end)
+end
+
 local function finish(data, context)
   local record = {
     schema_version = SCHEMA_VERSION,
+    kind = "request",
     ts = os.date("!%Y-%m-%dT%H:%M:%SZ"),
     pid = vim.uv.os_getpid(), -- tells parallel Neovim instances apart
     source = "codecompanion",
     cwd = context.cwd,
     http_status = data.status,
+    -- Silent requests (chat titles, compaction, tool approval checks) fire no event: call them "background".
+    -- An event without an interaction (e.g. :CodeCompanionCmd) is "other".
+    interaction = context.interaction or (context.event_seen and "other" or "background"),
+    chat_bufnr = context.interaction == "chat" and context.bufnr or nil,
+    user_messages = context.user_messages,
+    duration_ms = context.started and math.floor((vim.uv.hrtime() - context.started) / 1e6) or nil,
+    model_requested = context.model_requested,
     messages_chars = context.messages_chars,
     requested = {},
   }
@@ -143,45 +189,203 @@ local function finish(data, context)
   read_reply(data.body, record)
   record.requested = next(record.requested) and record.requested or nil
   record.cost_status = type(record.nano_aiu) == "number" and "exact" or "missing"
-  -- Async, so a slow git never stalls the UI
-  vim.system({ "git", "-C", context.cwd, "remote", "get-url", "origin" }, { text = true }, function(res)
-    vim.schedule(function()
-      local url = res.code == 0 and vim.trim(res.stdout) or ""
-      record.repo = url ~= "" and repo_key(url) or ("local/" .. vim.fs.basename(context.cwd))
-      write(record)
-    end)
-  end)
+  write_with_repo(record, context.cwd)
+end
+
+--- The file's text as the agent sees it: the loaded buffer if there is one, else the file on disk.
+--- nil when the file doesn't exist.
+local function snapshot(path)
+  local bufnr = vim.fn.bufnr(path)
+  if bufnr ~= -1 and vim.api.nvim_buf_is_loaded(bufnr) then
+    return table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), "\n") .. "\n"
+  end
+  local file = io.open(path, "rb")
+  if not file then
+    return nil
+  end
+  local text = file:read("*a"):gsub("\r\n", "\n")
+  file:close()
+  return text
+end
+
+--- Lines added and deleted between two snapshots.
+local function count_lines(before, after)
+  local diff = (vim.text and vim.text.diff) or vim.diff
+  local added, deleted = 0, 0
+  for _, hunk in ipairs(diff(before or "", after or "", { result_type = "indices" }) or {}) do
+    deleted = deleted + hunk[2]
+    added = added + hunk[4]
+  end
+  return added, deleted
+end
+
+local function edit_target(args)
+  args = type(args) == "string" and decode(args) or args
+  local path = type(args) == "table" and args.filepath
+  if type(path) ~= "string" or path == "" then
+    return nil
+  end
+  return vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+end
+
+--- Snapshot a file when a file-changing tool starts, and log the line difference when it finishes.
+--- A rejected or failed edit logs 0 added and 0 deleted.
+local function watch_tool_edits()
+  local before = {} -- chat bufnr -> { path, text, started, cwd }
+
+  vim.api.nvim_create_autocmd("User", {
+    group = GROUP,
+    pattern = "CodeCompanionToolStarted",
+    callback = function(args)
+      local data = args.data or {}
+      if not EDIT_TOOLS[data.tool] then
+        return
+      end
+      pcall(function()
+        local path = edit_target(data.args)
+        if path then
+          before[data.bufnr or 0] =
+            { path = path, text = snapshot(path), started = vim.uv.hrtime(), cwd = vim.fn.getcwd() }
+        end
+      end)
+    end,
+  })
+
+  vim.api.nvim_create_autocmd("User", {
+    group = GROUP,
+    pattern = "CodeCompanionToolFinished",
+    callback = function(args)
+      local data = args.data or {}
+      local start = before[data.bufnr or 0]
+      if not EDIT_TOOLS[data.name] or not start then
+        return
+      end
+      before[data.bufnr or 0] = nil
+      pcall(function()
+        local after = snapshot(start.path)
+        local added, deleted = count_lines(start.text, after)
+        write_with_repo({
+          schema_version = SCHEMA_VERSION,
+          kind = "edit",
+          ts = os.date("!%Y-%m-%dT%H:%M:%SZ"),
+          pid = vim.uv.os_getpid(),
+          source = "codecompanion",
+          cwd = start.cwd,
+          chat_bufnr = data.bufnr,
+          tool = data.name,
+          filetype = vim.filetype.match({ filename = start.path }) or "unknown",
+          lines_added = added,
+          lines_deleted = deleted,
+          file_created = start.text == nil and after ~= nil or nil,
+          file_deleted = start.text ~= nil and after == nil or nil,
+          duration_ms = math.floor((vim.uv.hrtime() - start.started) / 1e6),
+        }, start.cwd)
+      end)
+    end,
+  })
+end
+
+--- Attach the chat/inline details from CodeCompanion's RequestStarted event to the request it belongs to.
+local function watch_request_events()
+  vim.api.nvim_create_autocmd("User", {
+    group = GROUP,
+    pattern = "CodeCompanionRequestStarted",
+    callback = function(args)
+      local data = args.data or {}
+      if pending and vim.tbl_get(data, "adapter", "name") == pending.adapter_name then
+        pending.event_seen = true
+        pending.interaction = data.interaction
+        pending.bufnr = data.bufnr
+      end
+      pending = nil
+    end,
+  })
 end
 
 --- The stock Copilot adapter with logging around it. Logging errors never break a request.
 local function copilot_logged()
   local base = require("codecompanion.adapters.http.copilot")
+  -- Cleared first, so resolving the adapter again never adds duplicate autocmds
+  vim.api.nvim_create_augroup("copilot_credit_log", { clear = true })
+  pcall(watch_request_events)
+  pcall(watch_tool_edits)
+
+  local function on_setup(self)
+    -- Taken now, so a later :cd can't move the cost to another repo
+    self._log = { cwd = vim.fn.getcwd(), started = vim.uv.hrtime(), adapter_name = self.name }
+    pending = self._log
+  end
+  local function on_messages(self, messages)
+    local ok, results, chars, users = pcall(measure, messages)
+    if ok and self._log then
+      self._log.results, self._log.messages_chars, self._log.user_messages = results, chars, users
+    end
+  end
+  local function on_tools(self, tools)
+    local ok, value = pcall(offered, tools)
+    if ok and self._log then
+      self._log.offered = value
+    end
+  end
+  local function on_done(self, data)
+    if self._log and data and data.body then
+      -- Resolved here, after setup has finished configuring this request's adapter
+      local ok, model = pcall(require("codecompanion.adapters.utils").resolve_model, self)
+      self._log.model_requested = ok and type(model) == "string" and model ~= "" and model or nil
+      pcall(finish, data, self._log)
+    end
+  end
+
+  -- Hook whichever handler format the stock adapter uses. CodeCompanion treats an adapter as one or the
+  -- other, so adding new-style names to an old-style adapter would hide all of its old-style handlers.
+  local h = base.handlers
+  if h.lifecycle or h.request or h.response then
+    -- New format: grouped by stage, each handler takes one args table
+    local lifecycle, request = h.lifecycle or {}, h.request or {}
+    return require("codecompanion.adapters").extend("copilot", {
+      handlers = {
+        lifecycle = {
+          setup = function(self)
+            on_setup(self)
+            return lifecycle.setup and lifecycle.setup(self)
+          end,
+          on_exit = function(self, args)
+            on_done(self, args and args.data)
+            return lifecycle.on_exit and lifecycle.on_exit(self, args)
+          end,
+        },
+        request = {
+          build_messages = function(self, args)
+            on_messages(self, args and args.messages)
+            return request.build_messages and request.build_messages(self, args)
+          end,
+          build_tools = function(self, args)
+            on_tools(self, args and args.tools)
+            return request.build_tools and request.build_tools(self, args)
+          end,
+        },
+      },
+    })
+  end
+
+  -- Old flat format (what the Copilot adapter uses today): positional arguments
   return require("codecompanion.adapters").extend("copilot", {
     handlers = {
       setup = function(self)
-        -- Taken now, so a later :cd can't move the cost to another repo
-        self._log = { cwd = vim.fn.getcwd() }
-        return base.handlers.setup(self)
+        on_setup(self)
+        return h.setup(self)
       end,
       form_messages = function(self, messages)
-        local ok, results, chars = pcall(measure, messages)
-        if ok and self._log then
-          self._log.results, self._log.messages_chars = results, chars
-        end
-        return base.handlers.form_messages(self, messages)
+        on_messages(self, messages)
+        return h.form_messages(self, messages)
       end,
       form_tools = function(self, tools)
-        local ok, value = pcall(offered, tools)
-        if ok and self._log then
-          self._log.offered = value
-        end
-        return base.handlers.form_tools(self, tools)
+        on_tools(self, tools)
+        return h.form_tools(self, tools)
       end,
       on_exit = function(self, data)
-        if self._log and data and data.body then
-          pcall(finish, data, self._log)
-        end
-        return base.handlers.on_exit(self, data)
+        on_done(self, data)
+        return h.on_exit(self, data)
       end,
     },
   })
